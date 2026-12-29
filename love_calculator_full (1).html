@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Love Calculator</title>
+<style>
+:root{--pink:#ec4899;--deep:#9d174d;--ink:#2b1830;--muted:#766879}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:system-ui,Arial,sans-serif;color:var(--ink);background:linear-gradient(135deg,#fff1f7,#fce7f3 55%,#fdf2f8)}
+.wrap{max-width:760px;margin:auto;padding:28px 16px 55px}.hero{text-align:center;margin:10px 0 24px}.heart{font-size:44px}.hero h1{margin:0;color:var(--deep);font-size:clamp(30px,7vw,42px)}.hero p,.muted{color:var(--muted)}
+.card{background:white;border:1px solid #fbcfe8;border-radius:22px;padding:22px;margin:16px 0;box-shadow:0 12px 35px #9d174d12}
+label{display:block;font-weight:650;margin:14px 0 7px}input:not([type=checkbox]){width:100%;padding:13px;border:1px solid #e9c6d8;border-radius:12px;font:inherit}input:focus{outline:2px solid #f9a8d4}
+button{border:0;border-radius:12px;padding:12px 17px;font:inherit;font-weight:700;cursor:pointer;background:var(--pink);color:white}button:disabled{opacity:.55;cursor:not-allowed}.wide{width:100%;margin-top:18px}.soft{background:#fce7f3;color:var(--deep)}.danger{background:#fee2e2;color:#991b1b}
+.notice{background:#fff7ed;border:1px solid #fed7aa;border-radius:12px;padding:12px;font-size:13px;line-height:1.5;margin-top:14px}.consent{display:flex;gap:9px;align-items:flex-start;font-weight:500}.consent input{margin-top:4px}
+.result{display:none;text-align:center;margin-top:18px;padding:18px;background:#fdf2f8;border-radius:16px}.percent{font-size:46px;font-weight:850;color:var(--deep)}.status{font-size:14px;min-height:20px;margin-top:10px}.adminhead,.record{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.record{border-top:1px solid #f3d5e3;padding:13px 0}.record small{display:block;color:var(--muted);margin-top:4px}.record button{padding:8px 11px}.toolbar{display:flex;gap:8px;margin:12px 0}.toolbar input{flex:1;min-width:100px}.hidden{display:none!important}.foot{text-align:center;font-size:12px;color:var(--muted);margin-top:24px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="hero"><div class="heart">💗</div><h1>Love Calculator</h1><p>A little fun with names and a love score!</p></header>
+
+<section class="card">
+<h2>Check your love percentage</h2>
+<form id="loveForm">
+<label for="yourName">Your name</label>
+<input id="yourName" maxlength="40" required autocomplete="name" placeholder="Enter your name">
+<label for="crushName">Your crush's name</label>
+<input id="crushName" maxlength="40" required placeholder="Enter your crush's name">
+<div class="notice">Privacy notice: When you submit, both names entered here will be sent to the site administrator and stored in the admin dashboard. Submit only if you agree.</div>
+<label class="consent"><input id="consent" type="checkbox" required> I understand and agree to send both names to the administrator.</label>
+<button class="wide" id="submitBtn" type="submit">Calculate &amp; Submit 💕</button>
+</form>
+<div class="result" id="result" aria-live="polite"><div>Your fun love score</div><div class="percent" id="percent">--%</div><strong id="sentMessage"></strong></div>
+<div class="status" id="formStatus" role="status"></div>
+</section>
+
+<section class="card">
+<h2>Admin dashboard</h2>
+<p class="muted">Only an administrator authenticated through Firebase can view or delete submissions.</p>
+<div id="loginPanel">
+<label for="adminEmail">Admin email</label><input id="adminEmail" type="email" autocomplete="username" placeholder="Admin email">
+<label for="adminPassword">Admin password</label><input id="adminPassword" type="password" autocomplete="current-password" placeholder="Password">
+<button class="wide" id="loginBtn" type="button">Admin sign in</button>
+<div class="status" id="loginStatus" role="status"></div>
+</div>
+<div id="dashboard" class="hidden">
+<div class="adminhead"><strong id="recordCount">Submissions</strong><button class="soft" id="logoutBtn" type="button">Sign out</button></div>
+<div class="toolbar"><input id="searchBox" placeholder="Search names…" aria-label="Search names"><button class="soft" id="refreshBtn" type="button">Refresh</button></div>
+<div id="records"><p class="muted">Loading…</p></div>
+</div>
+</section>
+<p class="foot">For entertainment only. The percentage is randomly generated and does not measure real feelings.</p>
+</div>
+
+<!-- SETUP: Create a Firebase project, add a Web App, enable Firestore Database,
+     and enable Email/Password sign-in in Firebase Authentication.
+     Paste your web app config below. Create your admin user in Firebase Authentication.
+     Then publish the Firestore rules supplied separately in the setup notes below.
+     Never put an admin password or private server key in this file. -->
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+import {getFirestore,collection,addDoc,getDocs,query,orderBy,deleteDoc,doc,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+import {getAuth,signInWithEmailAndPassword,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
+
+// Replace every PASTE_ value with the matching value from Firebase project settings.
+const firebaseConfig={
+  apiKey:"PASTE_API_KEY",
+  authDomain:"PASTE_PROJECT_ID.firebaseapp.com",
+  projectId:"PASTE_PROJECT_ID",
+  storageBucket:"PASTE_PROJECT_ID.appspot.com",
+  messagingSenderId:"PASTE_MESSAGING_SENDER_ID",
+  appId:"PASTE_APP_ID"
+};
+const $=id=>document.getElementById(id);
+const configured=!Object.values(firebaseConfig).some(v=>String(v).includes("PASTE_"));
+let db=null,auth=null,currentUser=null,records=[];
+function say(id,msg,error=false){$(id).textContent=msg;$(id).style.color=error?"#b91c1c":"#166534";}
+function score(a,b){let s=0;for(const c of (a+"|"+b).toLowerCase())s=(s*31+c.charCodeAt(0))>>>0;return 50+s%51;}
+function draw(){
+ const term=$("searchBox").value.trim().toLowerCase();
+ const filtered=records.filter(r=>(r.yourName+" "+r.crushName).toLowerCase().includes(term));
+ $("recordCount").textContent=`Submissions: ${records.length}`;
+ const root=$("records");root.replaceChildren();
+ if(!filtered.length){const p=document.createElement("p");p.className="muted";p.textContent="No submissions found.";root.append(p);return;}
+ for(const r of filtered){
+  const item=document.createElement("div");item.className="record";
+  const info=document.createElement("div");const strong=document.createElement("strong");
+  strong.textContent=`${r.yourName} ❤️ ${r.crushName}`;
+  const small=document.createElement("small");small.textContent=r.createdAt?.toDate?r.createdAt.toDate().toLocaleString():"Recently submitted";
+  info.append(strong,small);
+  const del=document.createElement("button");del.className="danger";del.type="button";del.textContent="Delete";
+  del.addEventListener("click",async()=>{if(!confirm("Delete this submission?"))return;try{await deleteDoc(doc(db,"submissions",r.id));records=records.filter(x=>x.id!==r.id);draw();}catch{alert("Delete failed. Check admin permissions.");}});
+  item.append(info,del);root.append(item);
+ }
+}
+async function refresh(){
+ if(!currentUser)return;
+ $("records").textContent="Loading…";
+ try{const snap=await getDocs(query(collection(db,"submissions"),orderBy("createdAt","desc")));records=snap.docs.map(d=>({id:d.id,...d.data()}));draw();}
+ catch{ $("records").textContent="Could not load records. Check Firestore security rules and admin access."; }
+}
+if(!configured){
+ say("formStatus","Setup required: the site owner must add Firebase configuration before submissions can be saved.",true);
+ $("submitBtn").disabled=true;$("loginBtn").disabled=true;
+}else{
+ try{
+  const app=initializeApp(firebaseConfig);db=getFirestore(app);auth=getAuth(app);
+  onAuthStateChanged(auth,user=>{currentUser=user;$("loginPanel").classList.toggle("hidden",!!user);$("dashboard").classList.toggle("hidden",!user);if(user)refresh();});
+ }catch{say("formStatus","Firebase configuration error. Please check the setup.",true);}
+}
+$("loveForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const a=$("yourName").value.trim(),b=$("crushName").value.trim();
+ if(!db||!a||!b||!$("consent").checked)return;
+ $("submitBtn").disabled=true;say("formStatus","Sending…");
+ try{
+  await addDoc(collection(db,"submissions"),{yourName:a,crushName:b,createdAt:serverTimestamp()});
+  $("percent").textContent=score(a,b)+"%";
+  $("sentMessage").textContent="Your crush name has been sent to the admin! ❤️";
+  $("result").style.display="block";say("formStatus","Submission successful.");$("loveForm").reset();
+ }catch{say("formStatus","Submission failed. Please try again later.",true);}
+ finally{$("submitBtn").disabled=false;}
+});
+$("loginBtn").addEventListener("click",async()=>{
+ if(!auth)return;
+ const email=$("adminEmail").value.trim(),password=$("adminPassword").value;
+ if(!email||!password){say("loginStatus","Enter your admin email and password.",true);return;}
+ $("loginBtn").disabled=true;
+ try{await signInWithEmailAndPassword(auth,email,password);say("loginStatus","Signed in.");}
+ catch{say("loginStatus","Sign-in failed. Check your credentials.",true);}
+ finally{$("loginBtn").disabled=false;}
+});
+$("logoutBtn").addEventListener("click",()=>signOut(auth));
+$("refreshBtn").addEventListener("click",refresh);
+$("searchBox").addEventListener("input",draw);
+</script>
+</body>
+</html>
