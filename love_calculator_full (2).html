@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Love Calculator ❤️</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:Arial,sans-serif;background:linear-gradient(135deg,#ffe0ec,#f8b8d0);display:grid;place-items:center;padding:20px;color:#4b1830}.card{width:min(100%,440px);background:#fff;border-radius:24px;padding:28px;box-shadow:0 12px 35px #8e315333;text-align:center}h1{margin:0 0 8px;color:#e43d78}p{line-height:1.5}.heart{font-size:48px;margin:8px}input{width:100%;padding:14px;margin:8px 0;border:1px solid #e8b3c8;border-radius:12px;font-size:16px}button{border:0;border-radius:12px;padding:13px 18px;background:#e83e7b;color:white;font-size:16px;font-weight:bold;cursor:pointer;margin:6px}button.secondary{background:#7a5265}button.danger{background:#b42345}.notice{font-size:13px;background:#fff0f5;border:1px solid #f2bfd1;border-radius:12px;padding:10px;margin:12px 0;text-align:left}.hidden{display:none}.result{font-size:22px;font-weight:bold;color:#d92e70;margin:16px 0}.message{min-height:24px;color:#247344;font-weight:bold}.admin{margin-top:24px;border-top:1px solid #f0ccda;padding-top:16px;text-align:left}.admin h2{text-align:center}.record{background:#fff4f8;border-radius:10px;padding:10px;margin:8px 0;display:flex;justify-content:space-between;align-items:center;gap:8px;overflow-wrap:anywhere}.record button{font-size:12px;padding:8px;margin:0}.small{font-size:12px;color:#795568}.status{font-size:13px;color:#9a3158;min-height:18px}
+</style>
+</head>
+<body>
+<main class="card">
+  <div class="heart">💗</div><h1>Love Calculator</h1><p>Find out your fun love-match score!</p>
+  <form id="loveForm">
+    <input id="yourName" maxlength="50" placeholder="Your name" autocomplete="name" required>
+    <input id="crushName" maxlength="50" placeholder="Your crush name" required>
+    <div class="notice">🔒 When you submit, both names will be sent to the site admin and may be viewed or deleted by the admin.</div>
+    <button type="submit">Calculate Love ❤️</button>
+  </form>
+  <div id="result" class="result" aria-live="polite"></div><div id="sentMessage" class="message" aria-live="polite"></div>
+  <section class="admin">
+    <h2>Admin Dashboard 🔐</h2>
+    <p class="small">Admin access is protected by Firebase Authentication. Only an account authorized by your Firestore rules should be able to view submissions.</p>
+    <div id="configHelp" class="status">Firebase setup required: add your project's config in this file before submissions and admin login can work.</div>
+    <div id="loginArea">
+      <input id="adminEmail" type="email" placeholder="Admin email" autocomplete="username">
+      <input id="adminPassword" type="password" placeholder="Admin password" autocomplete="current-password">
+      <button id="loginBtn" type="button">Admin Login</button>
+    </div>
+    <div id="dashboard" class="hidden">
+      <p id="adminStatus" class="status">Signed in.</p>
+      <button id="refreshBtn" type="button" class="secondary">Refresh submissions</button><button id="logoutBtn" type="button" class="secondary">Log out</button>
+      <div id="records"></div>
+    </div>
+  </section>
+</main>
+<!-- Setup: replace the placeholder firebaseConfig below with your Firebase web app config.
+     Enable Authentication > Email/Password and create the admin account.
+     Create a Firestore database and apply secure rules that allow create for submissions,
+     but allow read/delete only to the authenticated admin UID. Never use public read access. -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+  projectId: "YOUR_PROJECT_ID",
+  storageBucket: "YOUR_PROJECT_ID.appspot.com",
+  messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+  appId: "YOUR_APP_ID"
+};
+const $ = id => document.getElementById(id);
+let auth = null, db = null;
+const configured = Object.values(firebaseConfig).every(v => v && !String(v).startsWith('YOUR_'));
+if (configured) {
+  try { firebase.initializeApp(firebaseConfig); auth=firebase.auth(); db=firebase.firestore(); $('configHelp').textContent='Firebase configured. Sign in with the authorized admin account.'; }
+  catch(e) { $('configHelp').textContent='Firebase initialization error: '+e.message; }
+}
+$('loveForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const yourName=$('yourName').value.trim(), crushName=$('crushName').value.trim();
+  if(!yourName || !crushName) return;
+  const score=Math.floor(Math.random()*51)+50;
+  $('result').textContent=`${yourName} + ${crushName} = ${score}% ❤️`;
+  $('sentMessage').textContent='';
+  if(!db) { $('sentMessage').textContent='Setup required: Firebase is not configured yet.'; return; }
+  try {
+    await db.collection('submissions').add({yourName,crushName,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+    $('sentMessage').textContent='Your crush name has been sent to admin! ❤️';
+    $('loveForm').reset();
+  } catch(err) { $('sentMessage').textContent='Could not submit. Please check Firebase setup and security rules.'; console.error(err); }
+});
+$('loginBtn').addEventListener('click', async () => {
+  if(!auth){$('adminStatus').textContent='Firebase is not configured yet.';return;}
+  try { await auth.signInWithEmailAndPassword($('adminEmail').value.trim(),$('adminPassword').value); $('adminStatus').textContent='Login successful.'; }
+  catch(e){$('adminStatus').textContent='Login failed. Check the email/password and Firebase Authentication setup.';}
+});
+if(auth) auth.onAuthStateChanged(user => {
+  $('loginArea').classList.toggle('hidden',!!user); $('dashboard').classList.toggle('hidden',!user);
+  if(user) loadRecords(); else $('records').innerHTML='';
+});
+async function loadRecords(){
+  if(!db || !auth || !auth.currentUser) return;
+  $('records').textContent='Loading…';
+  try {
+    const snap=await db.collection('submissions').orderBy('createdAt','desc').limit(100).get();
+    $('records').innerHTML='';
+    if(snap.empty){$('records').textContent='No submissions yet.';return;}
+    snap.forEach(doc=>{
+      const d=doc.data(), row=document.createElement('div'); row.className='record';
+      const info=document.createElement('span'); info.textContent=`${d.yourName || ''} ❤️ ${d.crushName || ''}`;
+      const del=document.createElement('button'); del.className='danger'; del.textContent='Delete';
+      del.addEventListener('click',async()=>{if(!confirm('Delete this submission?'))return;try{await db.collection('submissions').doc(doc.id).delete();loadRecords();}catch(e){$('adminStatus').textContent='Delete failed. Check Firestore rules.';}});
+      row.append(info,del); $('records').append(row);
+    });
+  } catch(e){$('records').textContent='Could not load submissions. Check Firestore rules and admin permissions.';}
+}
+$('refreshBtn').addEventListener('click',loadRecords);
+$('logoutBtn').addEventListener('click',()=>auth && auth.signOut());
+</script>
+</body></html>
