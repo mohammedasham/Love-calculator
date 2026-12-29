@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Love Calculator 💗</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;font-family:system-ui,Arial,sans-serif;background:linear-gradient(145deg,#ff9acb,#ffd2e7 55%,#fff0f7);color:#49263a}
+.card{width:min(100%,440px);background:rgba(255,255,255,.94);border-radius:28px;padding:28px 22px;text-align:center;box-shadow:0 18px 55px rgba(130,35,85,.18)}
+.heart{font-size:42px}h1{margin:8px 0;color:#d93683;font-size:30px}.sub{margin:0 0 22px;color:#76556a}
+label{display:block;text-align:left;font-weight:650;margin:14px 0 6px}input[type=text]{width:100%;border:1px solid #efb5d1;border-radius:14px;padding:14px;font:inherit;outline-color:#df4b91;background:#fffafd}
+.notice{margin:16px 0;padding:12px;border-radius:14px;background:#fff0f7;color:#74415c;font-size:13px;text-align:left}
+.consent{display:flex;gap:10px;align-items:flex-start;text-align:left;font-size:13px}.consent input{width:18px;height:18px;margin-top:2px;flex:0 0 auto}
+button{width:100%;border:0;border-radius:999px;padding:15px;margin-top:18px;background:#e83f91;color:white;font-size:17px;font-weight:750;cursor:pointer}
+#result{display:none;margin-top:22px;padding:18px;border-radius:18px;background:#fff0f7}#percent{color:#d93683;font-size:42px;font-weight:850}
+.secondary{background:#79536b;font-size:14px;padding:11px}.small{font-size:12px;color:#896b7e;margin-top:18px}
+</style>
+</head>
+<body>
+<main class="card">
+<div class="heart">💗</div><h1>Love Calculator</h1><p class="sub">Find out your fun crush match percentage!</p>
+<form id="loveForm">
+<label for="yourName">Your name</label><input id="yourName" type="text" maxlength="40" required placeholder="Enter your name">
+<label for="crushName">Your crush's name</label><input id="crushName" type="text" maxlength="40" required placeholder="Enter your crush's name">
+<div class="notice"><strong>Privacy notice:</strong> This demo saves the names and result only in this browser on this device. It does not send them to the link creator or any server.</div>
+<label class="consent"><input id="agree" type="checkbox" required><span>I understand that my entries will be saved in this browser on this device.</span></label>
+<button type="submit">Calculate Love ❤️</button>
+</form>
+<section id="result" aria-live="polite"><div>💞 Your fun love match is</div><div id="percent">—%</div><strong id="resultNames"></strong><p>This is just for fun — not a real measure of anyone's feelings.</p></section>
+<button id="clearBtn" class="secondary" type="button">Clear saved result</button>
+<p class="small">Your result stays on this device after refresh. Clearing browser data or using another device removes this local copy.</p>
+</main>
+<script>
+const form=document.getElementById('loveForm'), result=document.getElementById('result');
+const yourName=document.getElementById('yourName'), crushName=document.getElementById('crushName');
+function showSaved(data){
+  document.getElementById('percent').textContent=data.score+'%';
+  document.getElementById('resultNames').textContent=data.yourName+' + '+data.crushName;
+  result.style.display='block';
+}
+try {
+  const saved=localStorage.getItem('loveCalcDemo');
+  if(saved){const data=JSON.parse(saved);yourName.value=data.yourName||'';crushName.value=data.crushName||'';if(data.score!==undefined)showSaved(data);}
+} catch(e) {}
+form.addEventListener('submit',e=>{
+  e.preventDefault();if(!form.reportValidity())return;
+  const data={yourName:yourName.value.trim(),crushName:crushName.value.trim(),score:50+Math.floor(Math.random()*51)};
+  showSaved(data);
+  try{localStorage.setItem('loveCalcDemo',JSON.stringify(data));}catch(e){}
+  result.scrollIntoView({behavior:'smooth',block:'nearest'});
+});
+document.getElementById('clearBtn').addEventListener('click',()=>{
+  try{localStorage.removeItem('loveCalcDemo');}catch(e){}
+  form.reset();result.style.display='none';
+});
+</script>
+</body></html>
